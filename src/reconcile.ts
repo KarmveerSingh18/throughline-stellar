@@ -1,9 +1,13 @@
 import type {
+  AdapterCoverage,
   AdapterResult,
   AssetRef,
+  CaptureMetadata,
   CategoryTotals,
+  OwnershipCategory,
   OwnershipEntry,
   ReconciliationReport,
+  RejectedEntry,
   UnresolvedEntry,
 } from './types.js';
 
@@ -12,6 +16,7 @@ export interface ReconcileInput {
   ledger: number;
   totalSupply: bigint;
   adapters: AdapterResult[];
+  captureMetadata?: CaptureMetadata;
   /**
    * When true, any positive gap between totalSupply and (attributed + unresolved)
    * is explicitly emitted as an unresolved 'supply_gap' entry so nothing is discarded.
@@ -20,8 +25,23 @@ export interface ReconcileInput {
   captureSupplyGapAsUnresolved?: boolean;
 }
 
+const VALID_ATTRIBUTED_CATEGORIES = new Set<Exclude<OwnershipCategory, 'unresolved'>>([
+  'direct_wallet',
+  'claimable_balance',
+  'liquidity_pool_share',
+  'lending_protocol_supply',
+  'contract_balance',
+]);
+
 export function reconcileOwnership(input: ReconcileInput): ReconciliationReport {
-  const { asset, ledger, totalSupply, adapters, captureSupplyGapAsUnresolved = false } = input;
+  const {
+    asset,
+    ledger,
+    totalSupply,
+    adapters,
+    captureMetadata,
+    captureSupplyGapAsUnresolved = false,
+  } = input;
 
   const attributedEntries: OwnershipEntry[] = [];
   const unresolvedEntries: UnresolvedEntry[] = [];
@@ -29,33 +49,100 @@ export function reconcileOwnership(input: ReconcileInput): ReconciliationReport 
   const seenIds = new Set<string>();
   const duplicateIds: string[] = [];
   const negativeEntries: string[] = [];
+  const malformedEntries: string[] = [];
+  const rejectedEntries: RejectedEntry[] = [];
+  const adapterCoverage: AdapterCoverage[] = [];
 
   for (const adapter of adapters) {
     warnings.push(...adapter.warnings);
 
+    const truncated = Boolean(adapter.metadata?.truncated || adapter.metadata?.poolsTruncated);
+    adapterCoverage.push({
+      adapterName: adapter.adapterName,
+      status: adapter.status,
+      ledger: adapter.ledger,
+      attributedCount: adapter.attributed.length,
+      unresolvedCount: adapter.unresolved.length,
+      truncated,
+      warnings: [...adapter.warnings],
+      metadata: adapter.metadata,
+    });
+
     for (const entry of adapter.attributed) {
+      if (!entry.id || !entry.owner || !VALID_ATTRIBUTED_CATEGORIES.has(entry.category)) {
+        malformedEntries.push(entry.id || '(missing-id)');
+        rejectedEntries.push({
+          id: entry.id || '(missing-id)',
+          adapterName: adapter.adapterName,
+          kind: 'malformed',
+          amount: typeof entry.amount === 'bigint' ? entry.amount : 0n,
+          reason: `Malformed attributed entry (owner="${entry.owner}", category="${entry.category}")`,
+        });
+        continue;
+      }
+
       if (seenIds.has(entry.id)) {
         duplicateIds.push(entry.id);
+        rejectedEntries.push({
+          id: entry.id,
+          adapterName: adapter.adapterName,
+          kind: 'duplicate',
+          amount: entry.amount,
+          reason: 'Duplicate attribution ID detected; excluded from totals and reconciliation marked failed.',
+        });
         continue;
       }
       seenIds.add(entry.id);
 
       if (entry.amount < 0n) {
         negativeEntries.push(entry.id);
+        rejectedEntries.push({
+          id: entry.id,
+          adapterName: adapter.adapterName,
+          kind: 'negative',
+          amount: entry.amount,
+          reason: 'Negative attributed amount is invalid.',
+        });
         continue;
       }
       attributedEntries.push(entry);
     }
 
     for (const entry of adapter.unresolved) {
+      if (!entry.id || !entry.reason || !entry.sourceId) {
+        malformedEntries.push(entry.id || '(missing-id)');
+        rejectedEntries.push({
+          id: entry.id || '(missing-id)',
+          adapterName: adapter.adapterName,
+          kind: 'malformed',
+          amount: typeof entry.amount === 'bigint' ? entry.amount : 0n,
+          reason: `Malformed unresolved entry (reason="${entry.reason}", sourceId="${entry.sourceId}")`,
+        });
+        continue;
+      }
+
       if (seenIds.has(entry.id)) {
         duplicateIds.push(entry.id);
+        rejectedEntries.push({
+          id: entry.id,
+          adapterName: adapter.adapterName,
+          kind: 'duplicate',
+          amount: entry.amount,
+          reason: 'Duplicate unresolved entry ID detected.',
+        });
         continue;
       }
       seenIds.add(entry.id);
 
       if (entry.amount < 0n) {
         negativeEntries.push(entry.id);
+        rejectedEntries.push({
+          id: entry.id,
+          adapterName: adapter.adapterName,
+          kind: 'negative',
+          amount: entry.amount,
+          reason: 'Negative unresolved amount is invalid.',
+        });
         continue;
       }
       unresolvedEntries.push(entry);
@@ -100,7 +187,11 @@ export function reconcileOwnership(input: ReconcileInput): ReconciliationReport 
   }
 
   const reconciled =
-    discrepancy === 0n && duplicateIds.length === 0 && negativeEntries.length === 0;
+    totalSupply >= 0n &&
+    discrepancy === 0n &&
+    duplicateIds.length === 0 &&
+    negativeEntries.length === 0 &&
+    malformedEntries.length === 0;
 
   return {
     asset,
@@ -112,6 +203,10 @@ export function reconcileOwnership(input: ReconcileInput): ReconciliationReport 
     reconciled,
     duplicateIds,
     negativeEntries,
+    malformedEntries,
+    rejectedEntries,
+    adapterCoverage,
+    captureMetadata,
     byCategory,
     warnings,
     attributedEntries,

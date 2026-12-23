@@ -1,3 +1,5 @@
+import { fetchJsonWithRetry, type FetchRetryOptions } from '../core/http.js';
+import { validateAssetRef } from '../core/validation.js';
 import { parseAssetAmount, proRataFloor } from '../precision.js';
 import type { AdapterResult, AssetRef, OwnershipEntry, UnresolvedEntry } from '../types.js';
 
@@ -8,6 +10,7 @@ export interface LiquidityPoolsOptions {
   maxPoolPages?: number;
   maxHolderPagesPerPool?: number;
   expectedPoolsTotal?: bigint;
+  httpOptions?: FetchRetryOptions;
 }
 
 export interface LiquidityPoolSnapshot {
@@ -146,7 +149,9 @@ export async function fetchLiquidityPools(
     maxPoolPages = 5,
     maxHolderPagesPerPool = 10,
     expectedPoolsTotal,
+    httpOptions = {},
   } = options;
+  validateAssetRef(asset);
 
   const baseUrl = horizonUrl.replace(/\/$/, '');
   let nextPoolUrl: string | undefined =
@@ -159,11 +164,11 @@ export async function fetchLiquidityPools(
   let lastModifiedLedgerMax = 0;
 
   while (nextPoolUrl && poolPagesFetched < maxPoolPages) {
-    const res = await fetch(nextPoolUrl);
-    if (!res.ok) {
-      throw new Error(`Horizon /liquidity_pools failed with HTTP ${res.status}`);
-    }
-    const body = (await res.json()) as HorizonLiquidityPoolsResponse;
+    const poolResp = await fetchJsonWithRetry<HorizonLiquidityPoolsResponse>(
+      nextPoolUrl,
+      httpOptions
+    );
+    const body: HorizonLiquidityPoolsResponse = poolResp.data;
     const records = body._embedded?.records ?? [];
     poolPagesFetched += 1;
 
@@ -182,11 +187,11 @@ export async function fetchLiquidityPools(
       let holdersTruncated = false;
 
       while (nextHolderUrl && holderPages < maxHolderPagesPerPool) {
-        const hRes = await fetch(nextHolderUrl);
-        if (!hRes.ok) {
-          throw new Error(`Horizon /accounts?liquidity_pool=${pool.id} failed with HTTP ${hRes.status}`);
-        }
-        const hBody = (await hRes.json()) as HorizonAccountsResponse;
+        const holderResp = await fetchJsonWithRetry<HorizonAccountsResponse>(
+          nextHolderUrl,
+          httpOptions
+        );
+        const hBody: HorizonAccountsResponse = holderResp.data;
         const hRecords = hBody._embedded?.records ?? [];
         holderPages += 1;
 

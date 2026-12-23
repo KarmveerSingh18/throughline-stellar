@@ -1,3 +1,5 @@
+import { fetchJsonWithRetry, UpstreamHttpError, type FetchRetryOptions } from '../core/http.js';
+import { validateAssetRef } from '../core/validation.js';
 import { parseAssetAmount } from '../precision.js';
 import type { AdapterResult, AssetRef, OwnershipEntry } from '../types.js';
 
@@ -8,6 +10,7 @@ export interface DirectHoldersOptions {
   maxPages?: number;
   /** Expected sum of classic trustline balances (from Horizon /assets) to flag truncation/drift */
   expectedTrustlineTotal?: bigint;
+  httpOptions?: FetchRetryOptions;
 }
 
 interface HorizonAccountBalance {
@@ -30,7 +33,15 @@ interface HorizonAccountsResponse {
 }
 
 export async function fetchDirectHolders(options: DirectHoldersOptions): Promise<AdapterResult> {
-  const { horizonUrl, asset, pageLimit = 200, maxPages = 20, expectedTrustlineTotal } = options;
+  const {
+    horizonUrl,
+    asset,
+    pageLimit = 200,
+    maxPages = 20,
+    expectedTrustlineTotal,
+    httpOptions = {},
+  } = options;
+  validateAssetRef(asset);
 
   const attributed: OwnershipEntry[] = [];
   const unresolved: AdapterResult['unresolved'] = [];
@@ -47,25 +58,29 @@ export async function fetchDirectHolders(options: DirectHoldersOptions): Promise
   let discoveredTotal = 0n;
 
   while (nextUrl && pagesFetched < maxPages) {
-    const res = await fetch(nextUrl);
-    if (res.status === 429) {
-      warnings.push(`Horizon rate limit (429) hit on direct holders page ${pagesFetched + 1}`);
-      truncated = true;
-      break;
-    }
-    if (!res.ok) {
-      throw new Error(`Horizon /accounts failed with HTTP ${res.status}`);
+    let body: HorizonAccountsResponse;
+    let headers: Headers;
+    try {
+      const result = await fetchJsonWithRetry<HorizonAccountsResponse>(nextUrl, httpOptions);
+      body = result.data;
+      headers = result.headers;
+    } catch (err) {
+      if (err instanceof UpstreamHttpError && err.code === 'UPSTREAM_RATE_LIMITED') {
+        warnings.push(`Horizon rate limit (429) hit on direct holders page ${pagesFetched + 1}`);
+        truncated = true;
+        break;
+      }
+      throw err;
     }
 
     if (pagesFetched === 0) {
       rateLimitHeaders = {
-        limit: res.headers.get('x-ratelimit-limit'),
-        remaining: res.headers.get('x-ratelimit-remaining'),
-        reset: res.headers.get('x-ratelimit-reset'),
+        limit: headers.get('x-ratelimit-limit'),
+        remaining: headers.get('x-ratelimit-remaining'),
+        reset: headers.get('x-ratelimit-reset'),
       };
     }
 
-    const body = (await res.json()) as HorizonAccountsResponse;
     const records = body._embedded?.records ?? [];
     pagesFetched += 1;
 

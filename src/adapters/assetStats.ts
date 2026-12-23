@@ -1,4 +1,5 @@
-import { Horizon } from '@stellar/stellar-sdk';
+import { fetchJsonWithRetry, type FetchRetryOptions } from '../core/http.js';
+import { parseCanonicalAsset, validateAssetRef } from '../core/validation.js';
 import { parseAssetAmount } from '../precision.js';
 import type { AssetRef, AssetSupplySnapshot } from '../types.js';
 
@@ -11,22 +12,24 @@ export function makeAssetRef(code: string, issuer: string, decimals = 7): AssetR
   };
 }
 
-export async function fetchHorizonLatestLedger(horizonUrl: string): Promise<{
+export { parseCanonicalAsset, validateAssetRef };
+
+export async function fetchHorizonLatestLedger(
+  horizonUrl: string,
+  httpOptions: FetchRetryOptions = {}
+): Promise<{
   historyLatestLedger: number;
   coreLatestLedger: number;
   closedAt?: string;
   networkPassphrase: string;
 }> {
-  const res = await fetch(`${horizonUrl.replace(/\/$/, '')}/`);
-  if (!res.ok) {
-    throw new Error(`Horizon root failed with HTTP ${res.status}`);
-  }
-  const data = (await res.json()) as {
+  const { data } = await fetchJsonWithRetry<{
     history_latest_ledger: number;
     core_latest_ledger: number;
     history_latest_ledger_closed_at?: string;
     network_passphrase: string;
-  };
+  }>(`${horizonUrl.replace(/\/$/, '')}/`, httpOptions);
+
   return {
     historyLatestLedger: data.history_latest_ledger,
     coreLatestLedger: data.core_latest_ledger,
@@ -60,15 +63,19 @@ interface HorizonAssetRecord {
 
 export async function fetchAssetSupplySnapshot(
   horizonUrl: string,
-  asset: AssetRef
+  asset: AssetRef,
+  httpOptions: FetchRetryOptions = {}
 ): Promise<AssetSupplySnapshot> {
-  const server = new Horizon.Server(horizonUrl);
-  const [root, page] = await Promise.all([
-    fetchHorizonLatestLedger(horizonUrl),
-    server.assets().forCode(asset.code).forIssuer(asset.issuer).limit(1).call(),
+  validateAssetRef(asset);
+  const [root, assetResp] = await Promise.all([
+    fetchHorizonLatestLedger(horizonUrl, httpOptions),
+    fetchJsonWithRetry<{ _embedded: { records: HorizonAssetRecord[] } }>(
+      `${horizonUrl.replace(/\/$/, '')}/assets?asset_code=${encodeURIComponent(asset.code)}&asset_issuer=${encodeURIComponent(asset.issuer)}&limit=1`,
+      httpOptions
+    ),
   ]);
 
-  const record = page.records[0] as unknown as HorizonAssetRecord | undefined;
+  const record = assetResp.data._embedded?.records?.[0];
   if (!record) {
     throw new Error(`Asset ${asset.canonical} not found on Horizon (${horizonUrl})`);
   }

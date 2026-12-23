@@ -1,0 +1,13 @@
+# Throughline — Development Progress Log
+
+Repository: https://github.com/KarmveerSingh18/throughline-stellar  
+Branches: `spike/feasibility` (frozen at `b167006`), `main` (frozen at `46424fa` until M7), `develop` (active MVP work)
+
+- [x] **Phase A — Repository setup**: Configured `origin`, created `develop` from `spike/feasibility` (`b167006`), pushed `main`, `spike/feasibility`, and `develop`. Verified remote SHAs.
+- [x] **M1 — Harden ownership engine**: Asset validation, fetch timeouts/retries, capture consistency & drift metadata, BigInt-safe serialization, enhanced reconciliation audit records, unit tests (20/20 passing).
+- [ ] **M2 — Snapshot & diff services**: Snapshot orchestration service, atomic JSON store (`data/`), exact bigint snapshot diff engine, storage/corruption tests.
+- [ ] **M3 — API & reproducible THRL demo**: Hono HTTP API, Zod validation, persistent testnet THRL seed script, opt-in demo transfer service, API tests.
+- [ ] **M4 — Frontend foundation**: React + Vite + TypeScript institutional dark UI (Dashboard, Asset Overview, Distribution, Reconciliation Banner, Capture Metadata).
+- [ ] **M5 — Holder explorer & comparison**: Paginated holder explorer with evidence, unresolved balance explanations, Reconciliation Receipt, Snapshot Comparison diff view.
+- [ ] **M6 — Tracked Blend TestnetV2 coverage (optional)**: Checkpointed event indexer coverage & nested contract supplier panel.
+- [ ] **M7 — Final verification & release**: Full test/typecheck/build/demo verification, documentation, promote `develop` → `main`.

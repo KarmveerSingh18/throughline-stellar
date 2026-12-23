@@ -1,5 +1,5 @@
 import { PoolV2, type Network } from '@blend-capital/blend-sdk';
-import { rpc, scValToNative, xdr } from '@stellar/stellar-sdk';
+import { rpc, scValToNative } from '@stellar/stellar-sdk';
 import type { AdapterResult, AssetRef, OwnershipEntry, UnresolvedEntry } from '../types.js';
 
 export interface BlendInvestigationOptions {
@@ -260,9 +260,6 @@ export async function inspectBlendPoolReserve(
       `Sum of discovered Blend user positions (${attributedUnderlyingSum}) exceeded reserve.totalSupply() (${poolTotalSupply}) — ledger moved between pool and user reads.`
     );
   }
-
-  // Silence unused import lint while keeping xdr import note clear
-  void xdr;
 
   return {
     adapterResult: {

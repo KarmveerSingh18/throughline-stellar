@@ -1,3 +1,5 @@
+import { fetchJsonWithRetry, UpstreamHttpError, type FetchRetryOptions } from '../core/http.js';
+import { validateAssetRef } from '../core/validation.js';
 import { parseAssetAmount } from '../precision.js';
 import type { AdapterResult, AssetRef, OwnershipEntry, UnresolvedEntry } from '../types.js';
 
@@ -7,6 +9,7 @@ export interface ClaimableBalancesOptions {
   pageLimit?: number;
   maxPages?: number;
   expectedClaimableTotal?: bigint;
+  httpOptions?: FetchRetryOptions;
 }
 
 export interface HorizonClaimant {
@@ -91,7 +94,15 @@ export function normalizeClaimableBalances(
 export async function fetchClaimableBalances(
   options: ClaimableBalancesOptions
 ): Promise<AdapterResult> {
-  const { horizonUrl, asset, pageLimit = 200, maxPages = 10, expectedClaimableTotal } = options;
+  const {
+    horizonUrl,
+    asset,
+    pageLimit = 200,
+    maxPages = 10,
+    expectedClaimableTotal,
+    httpOptions = {},
+  } = options;
+  validateAssetRef(asset);
 
   const baseUrl = horizonUrl.replace(/\/$/, '');
   let nextUrl: string | undefined =
@@ -104,17 +115,22 @@ export async function fetchClaimableBalances(
   let lastModifiedLedgerMax = 0;
 
   while (nextUrl && pagesFetched < maxPages) {
-    const res = await fetch(nextUrl);
-    if (res.status === 429) {
-      warnings.push(`Horizon rate limit (429) hit on claimable balances page ${pagesFetched + 1}`);
-      truncated = true;
-      break;
-    }
-    if (!res.ok) {
-      throw new Error(`Horizon /claimable_balances failed with HTTP ${res.status}`);
+    let body: HorizonClaimableBalancesResponse;
+    try {
+      const result = await fetchJsonWithRetry<HorizonClaimableBalancesResponse>(
+        nextUrl,
+        httpOptions
+      );
+      body = result.data;
+    } catch (err) {
+      if (err instanceof UpstreamHttpError && err.code === 'UPSTREAM_RATE_LIMITED') {
+        warnings.push(`Horizon rate limit (429) hit on claimable balances page ${pagesFetched + 1}`);
+        truncated = true;
+        break;
+      }
+      throw err;
     }
 
-    const body = (await res.json()) as HorizonClaimableBalancesResponse;
     const records = body._embedded?.records ?? [];
     pagesFetched += 1;
 

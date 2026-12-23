@@ -34,6 +34,20 @@ export function formatAssetAmount(stroops: bigint, decimals: number = STELLAR_DE
 }
 
 /**
+ * Exact integer basis-point percentage formatter (no floating point).
+ * Returns e.g. "62.50" (percent with 2 decimal places). Truncates toward zero.
+ */
+export function formatBpsPercent(part: bigint, total: bigint): string {
+  if (total <= 0n) return '0.00';
+  const negative = part < 0n;
+  const absPart = negative ? -part : part;
+  const bps = (absPart * 10_000n) / total;
+  const whole = bps / 100n;
+  const frac = (bps % 100n).toString().padStart(2, '0');
+  return `${negative ? '-' : ''}${whole}.${frac}`;
+}
+
+/**
  * Exact pro-rata floor division: floor(totalAmount * partShares / totalShares).
  * Returns quotient as bigint; caller must explicitly account for any remainder dust.
  */
@@ -56,4 +70,15 @@ export function mulScaledFloor(amount: bigint, rate: bigint, rateScale: bigint):
     throw new Error(`rateScale must be > 0, got ${rateScale}`);
   }
   return (amount * rate) / rateScale;
+}
+
+/**
+ * Parse an exact integer string (e.g., stroops serialized over JSON) safely back to bigint.
+ */
+export function parseStroops(value: string): bigint {
+  const trimmed = value.trim();
+  if (!/^-?\d+$/.test(trimmed)) {
+    throw new Error(`Invalid integer stroops string: "${value}"`);
+  }
+  return BigInt(trimmed);
 }

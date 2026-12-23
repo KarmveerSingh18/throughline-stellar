@@ -1,3 +1,18 @@
+export const ATTRIBUTION_POLICY_VERSION = 'throughline-policy-v1';
+
+export const ATTRIBUTION_POLICY_SUMMARY =
+  'Economic ownership attribution (not legal ownership) under explicit rules: ' +
+  'direct classic trustlines → account; claimable balances with a single unconditional claimant → claimant (flagged unclaimed); ' +
+  'multi-claimant or conditional claimable balances → unresolved with candidate list; ' +
+  'built-in AMM liquidity pool reserves → pro-rata share holders using integer floor math, remainder dust → unresolved; ' +
+  'unenumerated Soroban contract balances and unindexed lending positions → unresolved.';
+
+export type CaptureMode =
+  | 'exact_ledger_snapshot'
+  | 'best_effort_current'
+  | 'event_indexed'
+  | 'incomplete';
+
 export type OwnershipCategory =
   | 'direct_wallet'
   | 'claimable_balance'
@@ -58,6 +73,41 @@ export interface UnresolvedEntry {
   detail: string;
 }
 
+export interface RejectedEntry {
+  id: string;
+  adapterName: string;
+  kind: 'duplicate' | 'negative' | 'malformed';
+  amount: bigint;
+  reason: string;
+}
+
+export interface AdapterCoverage {
+  adapterName: string;
+  status: 'ok' | 'partial' | 'unavailable';
+  ledger?: number;
+  attributedCount: number;
+  unresolvedCount: number;
+  truncated: boolean;
+  warnings: string[];
+  metadata?: Record<string, unknown>;
+}
+
+export interface CaptureMetadata {
+  captureMode: CaptureMode;
+  captureModeReason: string;
+  network: 'testnet' | 'mainnet' | 'fixture';
+  horizonUrl?: string;
+  rpcUrl?: string;
+  startLedger: number;
+  endLedger: number;
+  ledgerDrifted: boolean;
+  ledgerClosedAt?: string;
+  capturedAt: string;
+  dataSources: string[];
+  policyVersion: string;
+  policySummary: string;
+}
+
 export interface AdapterResult {
   adapterName: string;
   status: 'ok' | 'partial' | 'unavailable';
@@ -73,14 +123,14 @@ export interface AssetSupplySnapshot {
   horizonLedger: number;
   ledgerClosedAt?: string;
   contractId?: string;
-  /** Trustline balances held by authorized classic accounts (verify overlap carefully!) */
+  /** Trustline balances held by authorized classic accounts (disjoint from CB/LP/contracts) */
   authorizedBalances: bigint;
   authorizedToMaintainLiabilities: bigint;
   unauthorizedBalances: bigint;
   claimableBalancesAmount: bigint;
   liquidityPoolsAmount: bigint;
   contractsAmount: bigint;
-  /** Sum of all buckets reported by Horizon /assets */
+  /** Sum of all disjoint buckets reported by Horizon /assets */
   totalSupply: bigint;
   numAuthorizedAccounts: number;
   numClaimableBalances: number;
@@ -108,6 +158,10 @@ export interface ReconciliationReport {
   reconciled: boolean;
   duplicateIds: string[];
   negativeEntries: string[];
+  malformedEntries?: string[];
+  rejectedEntries?: RejectedEntry[];
+  adapterCoverage?: AdapterCoverage[];
+  captureMetadata?: CaptureMetadata;
   byCategory: CategoryTotals;
   warnings: string[];
   attributedEntries: OwnershipEntry[];
