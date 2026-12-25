@@ -113,22 +113,27 @@ npm run spike:blend    # Standalone live Blend TestnetV2 & SAC verifier
 
 Domains are supplied after creating the Render and Vercel services — no hosting domains are hardcoded.
 
-### Render Backend
+### Render Backend (Free tier + Neon PostgreSQL)
 - **Runtime:** Node
 - **Root directory:** repository root
 - **Build command:** `npm install` (keep devDependencies available because `api:start` runs `tsx`)
 - **Start command:** `npm run api:start`
 - **Health check path:** `/api/health`
-- **Persistent disk mount:** `/var/data` (snapshots are stored under `THROUGHLINE_DATA_DIR/snapshots` rather than the ephemeral filesystem)
+- **Persistent disk:** Not required when `DATABASE_URL` is configured (snapshots persist in Neon PostgreSQL; schema initializes automatically and idempotently on startup).
 - **Environment variables:**
   - `PORT` (supplied by Render)
   - `HOST=0.0.0.0` (default)
+  - `NODE_ENV=production`
+  - `DATABASE_URL` (private Neon pooled PostgreSQL connection string — **required in production**; startup fails loudly if missing instead of silently falling back to ephemeral disk)
   - `STELLAR_NETWORK=testnet`
   - `HORIZON_URL=https://horizon-testnet.stellar.org`
   - `SOROBAN_RPC_URL=https://soroban-testnet.stellar.org`
-  - `THROUGHLINE_DATA_DIR=/var/data`
   - `FRONTEND_ORIGIN=https://<your-vercel-domain>` (comma-separated origins supported; no wildcard `*`)
   - `ENABLE_DEMO_TRANSFERS=false` (default; never upload `.env.demo` or demo wallet secrets to public hosting)
+
+> **Cold starts:** Neon may suspend idle compute, so the first request after inactivity can experience a brief cold-start delay.
+>
+> **Local development:** Without `DATABASE_URL`, the backend continues to use `JsonFileSnapshotStore` under `THROUGHLINE_DATA_DIR` (`./data`).
 
 ### Vercel Frontend
 - **Root directory:** `web`

@@ -78,7 +78,7 @@ export class StoreCorruptionError extends Error {
 
 const SAFE_ID_RE = /^[a-zA-Z0-9._-]+$/;
 
-function assertSafeId(id: string): void {
+export function assertSafeId(id: string): void {
   if (!SAFE_ID_RE.test(id) || id.includes('..')) {
     throw new StoreCorruptionError(`Invalid snapshot ID format: "${id}"`);
   }
@@ -108,7 +108,7 @@ export function toSnapshotSummary(s: StoredSnapshot): SnapshotSummary {
   };
 }
 
-function isValidStoredSnapshot(val: unknown): val is StoredSnapshot {
+export function isValidStoredSnapshot(val: unknown): val is StoredSnapshot {
   if (!val || typeof val !== 'object') return false;
   const obj = val as Record<string, unknown>;
   return (

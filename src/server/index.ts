@@ -2,7 +2,7 @@ import { serve } from '@hono/node-server';
 import { join } from 'node:path';
 import { createTrackedBlendProvider } from '../services/blendCoverageService.js';
 import { DemoTransferService } from '../services/demoTransferService.js';
-import { JsonFileSnapshotStore } from '../services/snapshotStore.js';
+import { createSnapshotStore } from '../services/snapshotStoreFactory.js';
 import { createApp, parseAllowedOrigins } from './app.js';
 
 function resolvePort(raw?: string): number {
@@ -22,13 +22,20 @@ const NETWORK = (process.env.STELLAR_NETWORK === 'mainnet' ? 'mainnet' : 'testne
   | 'testnet'
   | 'mainnet';
 const DATA_DIR = process.env.THROUGHLINE_DATA_DIR ?? join(process.cwd(), 'data');
+const DATABASE_URL = process.env.DATABASE_URL;
 const ALLOWED_ORIGINS = parseAllowedOrigins(process.env.FRONTEND_ORIGIN);
 const ENABLE_DEMO_TRANSFERS = process.env.ENABLE_DEMO_TRANSFERS === 'true';
 const DEMO_ENV_PATH = process.env.DEMO_ENV_PATH ?? join(process.cwd(), '.env.demo');
 const DEMO_META_PATH = join(DATA_DIR, 'demo-asset.json');
 
 async function main() {
-  const store = new JsonFileSnapshotStore(DATA_DIR);
+  const storage = await createSnapshotStore({
+    databaseUrl: DATABASE_URL,
+    dataDir: DATA_DIR,
+    nodeEnv: process.env.NODE_ENV,
+    isRender: Boolean(process.env.RENDER),
+  });
+
   const demoService = await DemoTransferService.create({
     horizonUrl: HORIZON_URL,
     demoEnvPath: ENABLE_DEMO_TRANSFERS ? DEMO_ENV_PATH : undefined,
@@ -37,7 +44,7 @@ async function main() {
   });
 
   const app = createApp({
-    store,
+    store: storage.store,
     horizonUrl: HORIZON_URL,
     sorobanRpcUrl: SOROBAN_RPC_URL,
     network: NETWORK,
@@ -49,7 +56,9 @@ async function main() {
   const demoInfo = demoService.getPublicInfo();
   console.log(`Throughline API listening on http://${HOST}:${PORT}`);
   console.log(`  Network:         ${NETWORK} (${HORIZON_URL})`);
-  console.log(`  Data dir:        ${DATA_DIR}`);
+  console.log(
+    `  Snapshot store:  ${storage.kind === 'postgres' ? 'PostgreSQL (DATABASE_URL)' : `JSON file (${DATA_DIR})`}`
+  );
   console.log(
     `  CORS origins:    ${ALLOWED_ORIGINS.length > 0 ? ALLOWED_ORIGINS.join(', ') : '(localhost dev defaults only)'}`
   );
@@ -58,11 +67,29 @@ async function main() {
   );
   console.log(`  Demo transfers:  ${demoInfo.transfersEnabled ? 'enabled' : 'disabled'}`);
 
-  serve({
+  const server = serve({
     fetch: app.fetch,
     hostname: HOST,
     port: PORT,
   });
+
+  let shuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`Received ${signal}; shutting down Throughline API...`);
+    try {
+      server.close();
+      await storage.close();
+    } catch (err) {
+      console.error('Error during shutdown:', err);
+    } finally {
+      process.exit(0);
+    }
+  };
+
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  process.on('SIGINT', () => void shutdown('SIGINT'));
 }
 
 main().catch((err) => {
