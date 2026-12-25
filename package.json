@@ -1,13 +1,16 @@
 {
-  "name": "throughline-feasibility-spike",
+  "name": "throughline-stellar",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Technical feasibility spike for Throughline look-through ownership register on Stellar",
+  "description": "Throughline — Verifiable look-through ownership intelligence for Stellar assets",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "build": "tsc --noEmit && npm --prefix web run build",
     "api:dev": "tsx src/server/index.ts",
+    "web:dev": "npm --prefix web run dev",
+    "web:build": "npm --prefix web run build",
     "demo:seed": "tsx scripts/demo-seed.ts",
     "spike:testnet": "tsx scripts/verify-testnet.ts",
     "spike:blend": "tsx scripts/verify-blend-and-sac.ts"
