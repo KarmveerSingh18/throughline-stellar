@@ -75,7 +75,9 @@ export class DemoTransferService {
     horizonUrl: string;
     demoEnvPath?: string;
     demoMetaPath?: string;
+    allowTransfers?: boolean;
   }): Promise<DemoTransferService> {
+    const allowTransfers = options.allowTransfers === true;
     let envVars: Record<string, string> = { ...Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => typeof e[1] === 'string')) };
 
     if (options.demoEnvPath) {
@@ -107,17 +109,19 @@ export class DemoTransferService {
     const bobSecret = envVars.DEMO_BOB_SECRET;
     const charlieSecret = envVars.DEMO_CHARLIE_SECRET;
 
-    const hasSecrets = Boolean(
-      assetCode &&
-        assetIssuer &&
-        poolId &&
-        alicePublic &&
-        bobPublic &&
-        charliePublic &&
-        aliceSecret &&
-        bobSecret &&
-        charlieSecret
-    );
+    const hasSecrets =
+      allowTransfers &&
+      Boolean(
+        assetCode &&
+          assetIssuer &&
+          poolId &&
+          alicePublic &&
+          bobPublic &&
+          charliePublic &&
+          aliceSecret &&
+          bobSecret &&
+          charlieSecret
+      );
 
     const hasPublic = Boolean(assetCode && assetIssuer);
 

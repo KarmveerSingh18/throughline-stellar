@@ -9,6 +9,7 @@
     "test": "vitest run",
     "build": "tsc --noEmit && npm --prefix web run build",
     "api:dev": "tsx src/server/index.ts",
+    "api:start": "tsx src/server/index.ts",
     "web:dev": "npm --prefix web run dev",
     "web:build": "npm --prefix web run build",
     "demo:seed": "tsx scripts/demo-seed.ts",

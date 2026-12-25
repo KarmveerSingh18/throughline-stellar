@@ -22,9 +22,28 @@ export interface AppDependencies {
   horizonUrl: string;
   sorobanRpcUrl: string;
   network: 'testnet' | 'mainnet';
+  allowedOrigins?: string[];
   demoService?: DemoTransferService;
   captureFn?: typeof captureAssetSnapshot;
   getTrackedBlend?: () => Promise<unknown>;
+}
+
+const DEFAULT_DEV_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+];
+
+function normalizeOrigin(origin: string): string {
+  return origin.trim().replace(/\/+$/, '');
+}
+
+export function parseAllowedOrigins(raw?: string): string[] {
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map(normalizeOrigin)
+    .filter((origin) => origin.length > 0 && origin !== '*');
 }
 
 const CaptureBodySchema = z.object({
@@ -111,17 +130,25 @@ export function createApp(deps: AppDependencies) {
     horizonUrl,
     sorobanRpcUrl,
     network,
+    allowedOrigins = [],
     demoService,
     captureFn = captureAssetSnapshot,
     getTrackedBlend,
   } = deps;
 
   const app = new Hono();
+  const originAllowlist = new Set(
+    [...DEFAULT_DEV_ORIGINS, ...allowedOrigins].map(normalizeOrigin).filter((o) => o && o !== '*')
+  );
 
   app.use(
     '/api/*',
     cors({
-      origin: ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:4173'],
+      origin: (origin) => {
+        if (!origin) return null;
+        const normalized = normalizeOrigin(origin);
+        return originAllowlist.has(normalized) ? normalized : null;
+      },
       allowMethods: ['GET', 'POST', 'OPTIONS'],
       allowHeaders: ['Content-Type'],
     })

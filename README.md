@@ -99,11 +99,46 @@ Open `http://localhost:5173`.
 
 ```bash
 npm run typecheck      # Strict TypeScript check (backend + scripts + tests)
-npm test               # Vitest suite (30 tests across 4 files)
+npm test               # Vitest suite
 npm run build          # Backend typecheck + frontend production build
+npm run api:dev        # Local backend development server (port 3001)
+npm run api:start      # Production backend server (binds 0.0.0.0:$PORT)
 npm run spike:testnet  # Standalone live testnet feasibility verifier
 npm run spike:blend    # Standalone live Blend TestnetV2 & SAC verifier
 ```
+
+---
+
+## Production Deployment (Render + Vercel)
+
+Domains are supplied after creating the Render and Vercel services — no hosting domains are hardcoded.
+
+### Render Backend
+- **Runtime:** Node
+- **Root directory:** repository root
+- **Build command:** `npm install` (keep devDependencies available because `api:start` runs `tsx`)
+- **Start command:** `npm run api:start`
+- **Health check path:** `/api/health`
+- **Persistent disk mount:** `/var/data` (snapshots are stored under `THROUGHLINE_DATA_DIR/snapshots` rather than the ephemeral filesystem)
+- **Environment variables:**
+  - `PORT` (supplied by Render)
+  - `HOST=0.0.0.0` (default)
+  - `STELLAR_NETWORK=testnet`
+  - `HORIZON_URL=https://horizon-testnet.stellar.org`
+  - `SOROBAN_RPC_URL=https://soroban-testnet.stellar.org`
+  - `THROUGHLINE_DATA_DIR=/var/data`
+  - `FRONTEND_ORIGIN=https://<your-vercel-domain>` (comma-separated origins supported; no wildcard `*`)
+  - `ENABLE_DEMO_TRANSFERS=false` (default; never upload `.env.demo` or demo wallet secrets to public hosting)
+
+### Vercel Frontend
+- **Root directory:** `web`
+- **Framework preset:** Vite
+- **Build command:** `npm run build`
+- **Output directory:** `dist`
+- **Environment variable:**
+  - `VITE_API_BASE_URL=https://<your-render-service-domain>` (no trailing slash required; leave unset locally to use the Vite dev proxy to `http://localhost:3001`)
+
+> **Local demo transfers:** After running `npm run demo:seed`, set `ENABLE_DEMO_TRANSFERS=true` locally when starting `npm run api:dev` if you want to submit controlled testnet transfers from the Compare page.
 
 ---
 

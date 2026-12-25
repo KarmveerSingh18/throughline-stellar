@@ -10,7 +10,8 @@ import { serializeReconciliationReport } from '../src/core/serialization.js';
 import { parseCanonicalAsset } from '../src/core/validation.js';
 import { parseAssetAmount } from '../src/precision.js';
 import { reconcileOwnership } from '../src/reconcile.js';
-import { createApp } from '../src/server/app.js';
+import { createApp, parseAllowedOrigins } from '../src/server/app.js';
+import { DemoTransferService } from '../src/services/demoTransferService.js';
 import {
   JsonFileSnapshotStore,
   type StoredSnapshot,
@@ -208,5 +209,77 @@ describe('M3 Throughline HTTP API', () => {
     const body = await res.json();
     expect(body.id).toBe('snap_captured');
     expect(body.reconciled).toBe(true);
+  });
+
+  it('allows explicitly configured CORS origins, handles OPTIONS preflight, and rejects unconfigured origins', async () => {
+    const origins = parseAllowedOrigins('https://throughline.example.com/, *,  https://alt.example.com ');
+    expect(origins).toEqual(['https://throughline.example.com', 'https://alt.example.com']);
+
+    const app = createApp({
+      store,
+      horizonUrl: 'https://horizon-testnet.stellar.org',
+      sorobanRpcUrl: 'https://soroban-testnet.stellar.org',
+      network: 'testnet',
+      allowedOrigins: origins,
+    });
+
+    // Configured production origin
+    const allowedRes = await app.request('/api/health', {
+      headers: { Origin: 'https://throughline.example.com' },
+    });
+    expect(allowedRes.status).toBe(200);
+    expect(allowedRes.headers.get('access-control-allow-origin')).toBe(
+      'https://throughline.example.com'
+    );
+
+    // Preflight OPTIONS for allowed origin
+    const preflightRes = await app.request('/api/snapshots/capture', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://throughline.example.com',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'Content-Type',
+      },
+    });
+    expect(preflightRes.status).toBe(204);
+    expect(preflightRes.headers.get('access-control-allow-origin')).toBe(
+      'https://throughline.example.com'
+    );
+
+    // Localhost dev origin still works
+    const localRes = await app.request('/api/health', {
+      headers: { Origin: 'http://localhost:5173' },
+    });
+    expect(localRes.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+
+    // Unconfigured origin is not echoed
+    const rejectedRes = await app.request('/api/health', {
+      headers: { Origin: 'https://evil.example.com' },
+    });
+    expect(rejectedRes.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('keeps DemoTransferService disabled by default when allowTransfers is false', async () => {
+    const svc = await DemoTransferService.create({
+      horizonUrl: 'https://horizon-testnet.stellar.org',
+      demoEnvPath: join(dir, 'nonexistent.env'),
+      demoMetaPath: join(dir, 'nonexistent.json'),
+    });
+    expect(svc.isTransferEnabled()).toBe(false);
+    expect(svc.getPublicInfo()).toEqual({ enabled: false, transfersEnabled: false });
+
+    const app = createApp({
+      store,
+      horizonUrl: 'https://horizon-testnet.stellar.org',
+      sorobanRpcUrl: 'https://soroban-testnet.stellar.org',
+      network: 'testnet',
+      demoService: svc,
+    });
+    const res = await app.request('/api/demo/transfer', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ direction: 'charlie_to_alice', amount: '1.0000000' }),
+    });
+    expect(res.status).toBe(403);
   });
 });
