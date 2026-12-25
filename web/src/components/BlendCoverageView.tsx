@@ -62,88 +62,137 @@ export function BlendCoverageView() {
     void load();
   }, []);
 
-  if (loading && !data) {
-    return (
-      <section className="panel">
-        <div className="table-empty">
-          <LoaderCircle size={18} className="spin" style={{ verticalAlign: 'middle', marginRight: 8 }} />
-          Scanning live Blend TestnetV2 pool & Soroban RPC events…
-        </div>
-      </section>
-    );
-  }
-
   return (
-    <section className="panel">
-      <div className="panel-header">
+    <>
+      <div className="page-head">
         <div>
-          <h3>Tracked Blend V2 coverage (experimental)</h3>
+          <div className="obs-eyebrow">Experimental Coverage · Blend TestnetV2</div>
+          <h1>Blend pool coverage</h1>
           <p>
-            Explicitly bounded Soroban RPC event scan on the public Blend TestnetV2 pool — never claims full supplier enumeration
+            Explicitly bounded Soroban RPC event scan on the public Blend TestnetV2 pool. This view never claims complete supplier enumeration.
           </p>
         </div>
-        <button className="button secondary compact" onClick={() => void load()} disabled={loading}>
-          <RefreshCw size={13} className={loading ? 'spin' : ''} /> Refresh
+        <button
+          type="button"
+          className="btn"
+          onClick={() => void load()}
+          disabled={loading}
+        >
+          <RefreshCw size={13} className={loading ? 'spin' : ''} /> Refresh scan
         </button>
       </div>
 
       {error && (
-        <div className="alert error">
+        <div className="strip-alert error" role="alert">
           <AlertTriangle size={15} />
           <span>{error}</span>
         </div>
       )}
 
+      {loading && !data && (
+        <div style={{ padding: '48px 0', color: 'var(--muted)', fontSize: 13 }}>
+          <LoaderCircle
+            size={16}
+            className="spin"
+            style={{ verticalAlign: 'middle', marginRight: 8 }}
+          />
+          Scanning live Blend TestnetV2 pool and Soroban RPC events…
+        </div>
+      )}
+
       {data && (
         <>
-          <div className="capture-warning">
+          <div className="caveat-line">
             <AlertTriangle size={15} />
             <span>
               <strong>Partial RPC coverage only:</strong> Soroban RPC retains{' '}
               <span className="mono">{data.retentionWindow.toLocaleString()}</span> ledgers (~7 days).
-              Scanning {data.eventsScanned} recent events discovered{' '}
-              <strong>{data.attributedPercent}%</strong> of pool supply; the remaining{' '}
-              <strong>{data.unresolvedPercent}%</strong> stays explicitly unresolved.{' '}
+              Scanning <span className="mono">{data.eventsScanned}</span> events across{' '}
+              <span className="mono">
+                #{data.scannedFromLedger.toLocaleString()} → #{data.latestLedger.toLocaleString()}
+              </span>{' '}
+              discovered <strong>{data.attributedPercent}%</strong> of pool supply; the remaining{' '}
+              <strong>{data.unresolvedPercent}%</strong> stays explicitly unresolved.
+              {data.truncated && (
+                <>
+                  {' '}
+                  <strong>Scan was truncated.</strong>
+                </>
+              )}
               {data.nestedContractSupplierCount > 0 && (
                 <>
-                  Additionally, <strong>{data.nestedContractSupplierCount}</strong> active discovered supplier(s) are themselves <span className="mono">C...</span> smart contracts (nested ownership).
+                  {' '}
+                  <strong>{data.nestedContractSupplierCount}</strong> discovered supplier(s) are{' '}
+                  <span className="mono">C…</span> smart contracts representing nested ownership.
                 </>
               )}
             </span>
           </div>
 
-          <div className="metric-grid" style={{ marginTop: 12 }}>
-            <div className="metric-card">
-              <div className="metric-top"><span>POOL TOTAL SUPPLY</span></div>
-              <div className="metric-value">{formatNumberString(data.poolTotalSupplyFormatted)}<small>USDC</small></div>
-              <div className="metric-note">Ledger #{data.latestLedger.toLocaleString()}</div>
+          <div style={{ marginTop: 28 }}>
+            <div className="obs-eyebrow" style={{ marginBottom: 4 }}>
+              Discovered vs Unresolved Pool Supply
             </div>
-            <div className="metric-card">
-              <div className="metric-top"><span>RPC-DISCOVERED SUPPLIERS</span></div>
-              <div className="metric-value">{formatNumberString(data.attributedFormatted)}<small>USDC</small></div>
-              <div className="metric-note">{data.attributedPercent}% of pool supply</div>
+            <div className="blend-bar" role="img" aria-label="Blend discovered versus unresolved supply">
+              <div
+                className="blend-bar-found"
+                style={{ width: `${Math.max(Number(data.attributedPercent), 0.5)}%` }}
+                title={`RPC-discovered: ${data.attributedPercent}%`}
+              />
+              <div
+                className="blend-bar-gap"
+                style={{ width: `${Math.max(Number(data.unresolvedPercent), 0.5)}%` }}
+                title={`Unindexed / unresolved: ${data.unresolvedPercent}%`}
+              />
             </div>
-            <div className="metric-card">
-              <div className="metric-top"><span>UNINDEXED / UNRESOLVED</span></div>
-              <div className="metric-value">{formatNumberString(data.unresolvedFormatted)}<small>USDC</small></div>
-              <div className="metric-note">{data.unresolvedPercent}% outside scan window</div>
-            </div>
-            <div className="metric-card">
-              <div className="metric-top"><span>POOL SAC CASH BALANCE</span></div>
-              <div className="metric-value">{formatNumberString(data.poolSacBalanceFormatted)}<small>USDC</small></div>
-              <div className="metric-note">ContractData ledger #{data.poolSacBalanceLedger.toLocaleString()}</div>
+            <div className="dist-axis">
+              <span style={{ color: 'var(--cat-blend)' }}>
+                Discovered {data.attributedPercent}% ({formatNumberString(data.attributedFormatted)} USDC)
+              </span>
+              <span style={{ color: 'var(--amber)' }}>
+                Unresolved {data.unresolvedPercent}% ({formatNumberString(data.unresolvedFormatted)} USDC)
+              </span>
             </div>
           </div>
 
-          <div className="two-col" style={{ marginTop: 12 }}>
-            <div className="panel" style={{ marginBottom: 0 }}>
-              <h3 className="subsection-title" style={{ marginTop: 0 }}>Pool parameters & RPC window</h3>
-              <div className="detail-row">
+          <div className="stat-strip-4">
+            <div>
+              <span>Pool Total Supply</span>
+              <strong>{formatNumberString(data.poolTotalSupplyFormatted)}</strong>
+              <small>USDC · Ledger #{data.latestLedger.toLocaleString()}</small>
+            </div>
+            <div>
+              <span>RPC-Discovered</span>
+              <strong style={{ color: 'var(--cat-blend)' }}>
+                {formatNumberString(data.attributedFormatted)}
+              </strong>
+              <small>{data.attributedPercent}% of pool supply</small>
+            </div>
+            <div>
+              <span>Unindexed / Unresolved</span>
+              <strong style={{ color: 'var(--amber)' }}>
+                {formatNumberString(data.unresolvedFormatted)}
+              </strong>
+              <small>{data.unresolvedPercent}% outside scan window</small>
+            </div>
+            <div>
+              <span>SAC Cash Balance</span>
+              <strong>{formatNumberString(data.poolSacBalanceFormatted)}</strong>
+              <small>Ledger #{data.poolSacBalanceLedger.toLocaleString()}</small>
+            </div>
+          </div>
+
+          <div className="two-col-even">
+            <section className="surface-block" style={{ borderTop: 0, paddingTop: 0 }}>
+              <div className="block-head">
+                <h2>Pool parameters & RPC window</h2>
+              </div>
+              <div className="kv-row">
                 <span>Pool contract</span>
-                <strong className="mono">
-                  {shortAddr(data.poolId, 8, 6)}{' '}
+                <strong className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  {shortAddr(data.poolId, 8, 6)}
                   <a
-                    className="tx-link"
+                    className="explorer-link"
                     href={stellarExpertUrl('testnet', 'contract', data.poolId)!}
                     target="_blank"
                     rel="noreferrer"
@@ -152,26 +201,55 @@ export function BlendCoverageView() {
                   </a>
                 </strong>
               </div>
-              <div className="detail-row"><span>Reserve asset</span><strong className="mono">{shortAddr(data.reserveAssetId, 8, 6)}</strong></div>
-              <div className="detail-row"><span>Total liabilities</span><strong className="mono">{formatNumberString(data.poolTotalLiabilitiesFormatted)} USDC</strong></div>
-              <div className="detail-row"><span>Backstop credit</span><strong className="mono">{formatNumberString(data.backstopCreditFormatted)} USDC</strong></div>
-              <div className="detail-row"><span>Scanned ledgers</span><strong className="mono">#{data.scannedFromLedger.toLocaleString()} → #{data.latestLedger.toLocaleString()}</strong></div>
-              <div className="detail-row"><span>Event scan truncated</span><strong>{data.truncated ? 'Yes' : 'No'}</strong></div>
-              <div className="detail-row"><span>Pool conservation check</span><strong>{data.reconciledToPoolSupply ? 'Passed' : 'Failed'}</strong></div>
-            </div>
+              <div className="kv-row">
+                <span>Reserve asset</span>
+                <strong className="mono">{shortAddr(data.reserveAssetId, 8, 6)}</strong>
+              </div>
+              <div className="kv-row">
+                <span>Total liabilities</span>
+                <strong className="mono">
+                  {formatNumberString(data.poolTotalLiabilitiesFormatted)} USDC
+                </strong>
+              </div>
+              <div className="kv-row">
+                <span>Backstop credit</span>
+                <strong className="mono">
+                  {formatNumberString(data.backstopCreditFormatted)} USDC
+                </strong>
+              </div>
+              <div className="kv-row">
+                <span>Scanned window</span>
+                <strong className="mono">
+                  #{data.scannedFromLedger.toLocaleString()} → #{data.latestLedger.toLocaleString()}
+                </strong>
+              </div>
+              <div className="kv-row">
+                <span>Event scan truncated</span>
+                <strong style={{ color: data.truncated ? 'var(--amber)' : 'var(--ink)' }}>
+                  {data.truncated ? 'Yes' : 'No'}
+                </strong>
+              </div>
+              <div className="kv-row">
+                <span>Pool conservation check</span>
+                <strong style={{ color: data.reconciledToPoolSupply ? 'var(--mint)' : 'var(--crimson)' }}>
+                  {data.reconciledToPoolSupply ? 'Passed' : 'Failed'}
+                </strong>
+              </div>
+            </section>
 
-            <div className="panel" style={{ marginBottom: 0 }}>
-              <h3 className="subsection-title" style={{ marginTop: 0 }}>
-                Active discovered suppliers ({data.positions.length})
-              </h3>
-              <div className="table-wrap">
-                <table>
+            <section className="surface-block" style={{ borderTop: 0, paddingTop: 0 }}>
+              <div className="block-head">
+                <h2>Discovered suppliers ({data.positions.length})</h2>
+                <p>Nested C-contracts are highlighted as unresolved further down the stack</p>
+              </div>
+              <div className="table-scroll">
+                <table className="obs-table">
                   <thead>
                     <tr>
-                      <th>ADDRESS</th>
-                      <th>TYPE</th>
-                      <th className="align-right">UNDERLYING</th>
-                      <th className="align-right">% POOL</th>
+                      <th>Address</th>
+                      <th>Type</th>
+                      <th className="num-col">Underlying</th>
+                      <th className="num-col">% Pool</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -179,21 +257,27 @@ export function BlendCoverageView() {
                       <tr key={p.userId}>
                         <td className="mono">{shortAddr(p.userId, 9, 6)}</td>
                         <td>
-                          <span className={`status-tag ${p.addressType === 'contract' ? 'unresolved' : 'attributed'}`}>
+                          <span
+                            className={`status-mark ${
+                              p.addressType === 'contract' ? 'amber' : 'mint'
+                            }`}
+                          >
                             {p.addressType === 'contract' ? 'C-contract (nested)' : 'G-wallet'}
                           </span>
                         </td>
-                        <td className="align-right mono">{formatNumberString(p.totalUnderlyingFormatted)}</td>
-                        <td className="align-right mono">{p.percentOfPool}%</td>
+                        <td className="num-col">
+                          {formatNumberString(p.totalUnderlyingFormatted)}
+                        </td>
+                        <td className="num-col">{p.percentOfPool}%</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            </div>
+            </section>
           </div>
         </>
       )}
-    </section>
+    </>
   );
 }
