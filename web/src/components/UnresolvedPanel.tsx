@@ -1,7 +1,6 @@
-import { AlertTriangle, ChevronRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { StoredSnapshot } from '../lib/api';
-import { formatNumberString, reasonLabel } from '../lib/format';
-import { formatAssetFromStroops } from '../lib/format';
+import { formatAssetFromStroops, formatNumberString, reasonLabel } from '../lib/format';
 
 export function UnresolvedPanel({
   snapshot,
@@ -13,7 +12,10 @@ export function UnresolvedPanel({
   const entries = snapshot.report.unresolvedEntries;
   if (entries.length === 0) return null;
 
-  const grouped = new Map<string, { reason: string; count: number; totalStroops: bigint; sampleDetail: string }>();
+  const grouped = new Map<
+    string,
+    { reason: string; count: number; totalStroops: bigint; sampleDetail: string }
+  >();
   for (const e of entries) {
     const prev = grouped.get(e.reason);
     const amt = BigInt(e.amountStroops);
@@ -30,42 +32,38 @@ export function UnresolvedPanel({
   );
 
   return (
-    <section className="panel">
-      <div className="panel-header">
+    <section className="surface-block" style={{ marginTop: 28 }}>
+      <div className="block-head">
         <div>
           <h3>Unresolved ownership breakdown</h3>
           <p>Balances intentionally left unresolved rather than inventing or double-counting owners</p>
         </div>
         {onInspectUnresolved && (
-          <button className="text-action" onClick={() => onInspectUnresolved()}>
-            Inspect all <ChevronRight size={14} />
+          <button className="btn-quiet" onClick={() => onInspectUnresolved()}>
+            Inspect all <ArrowRight size={12} />
           </button>
         )}
       </div>
-      <div className="coverage-list">
+      <div className="unresolved-grid" style={{ marginTop: 18 }}>
         {rows.map((r) => (
-          <div className="coverage-row" key={r.reason}>
-            <div className="coverage-icon partial">
-              <AlertTriangle size={14} />
+          <div className="unresolved-item" key={r.reason}>
+            <div className="mono" style={{ fontSize: 10, color: 'var(--faint)' }}>
+              {r.count} record{r.count === 1 ? '' : 's'}
             </div>
-            <div className="coverage-main">
-              <strong>{reasonLabel(r.reason)}</strong>
-              <span>{r.count} record{r.count === 1 ? '' : 's'} · {r.sampleDetail}</span>
+            <div className="unresolved-item-amt">
+              {formatNumberString(formatAssetFromStroops(r.totalStroops, snapshot.report.asset.decimals))}
             </div>
-            <div style={{ textAlign: 'right' }}>
-              <div className="mono" style={{ fontSize: 11, color: '#e4bd7b', fontWeight: 600 }}>
-                {formatNumberString(formatAssetFromStroops(r.totalStroops, snapshot.report.asset.decimals))}
-              </div>
-              {onInspectUnresolved && (
-                <button
-                  className="text-action"
-                  style={{ fontSize: 10, marginTop: 2 }}
-                  onClick={() => onInspectUnresolved(r.reason)}
-                >
-                  Filter
-                </button>
-              )}
-            </div>
+            <div className="unresolved-item-title">{reasonLabel(r.reason)}</div>
+            <p className="unresolved-item-detail">{r.sampleDetail}</p>
+            {onInspectUnresolved && (
+              <button
+                className="btn-quiet"
+                style={{ color: 'var(--amber)' }}
+                onClick={() => onInspectUnresolved(r.reason)}
+              >
+                Filter <ArrowRight size={12} />
+              </button>
+            )}
           </div>
         ))}
       </div>

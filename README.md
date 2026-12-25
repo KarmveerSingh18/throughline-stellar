@@ -24,13 +24,14 @@ Anything that cannot be reliably attributed stays explicitly `unresolved` with a
   - Soroban SAC contracts (`src/adapters/sorobanSac.ts`): deterministic contract ID derivation and direct `getLedgerEntries` lookup for known `C...` addresses; keeps unenumerable `contracts_amount` explicitly `unresolved`.
   - Tracked Blend V2 coverage (`src/adapters/blend.ts`, `src/services/blendCoverageService.ts`): live `TestnetV2` pool loader + bounded Soroban RPC event scan clearly reporting partial coverage and nested `C...` contract suppliers.
 - **Snapshot Consistency & Auditability:** Records `startLedger` / `endLedger`, detects mid-scan ledger drift, records rejected duplicate/negative/malformed entries, and classifies every capture honestly (`best_effort_current`, `event_indexed`, or `incomplete`). A zero discrepancy alone is never presented as proof of a consistent historical ledger snapshot.
-- **Institutional Dark-Mode UI (`web/`):**
-  - Dashboard with live `CODE:ISSUER` asset capture & recently inspected assets.
-  - Asset Ownership Overview with reconciliation banner, disjoint stacked distribution bar, adapter coverage, and unresolved breakdown.
-  - Server-paginated Holder Explorer with clickable Source Evidence Drawer, candidate pills, and Stellar Expert links.
-  - Snapshot Comparison with capture-mode drift warnings, exact holder/LP/unresolved deltas, attached tx evidence, and opt-in controlled testnet demo transfer.
-  - Verifiable Reconciliation Receipt with full metadata, rejected-record audit, and JSON export.
-  - Experimental Blend `TestnetV2` Coverage tab.
+- **Live Ownership Observatory UI (`web/`):**
+  - Top observatory rail with live network/ledger indicator (`Instrument Serif` + `Inter` + `IBM Plex Mono`).
+  - Editorial scroll-driven Asset Overview with total supply figure, capture-mode caveats, sticky animated distribution bar, interactive ownership flow graph, first-class unresolved breakdown, and recent activity timeline.
+  - Assets index with live `CODE:ISSUER` capture & recently inspected assets.
+  - Server-paginated Holder Explorer with expandable Source Evidence panel, candidate chips, and Stellar Expert links.
+  - Snapshot Comparison timeline with capture-mode drift warnings, exact holder/LP/unresolved deltas, attached tx evidence, and opt-in controlled testnet demo transfer.
+  - Verifiable Reconciliation Receipt with exact base-unit accounting, rejected-record audit, and JSON export.
+  - Experimental Blend `TestnetV2` Coverage view with partial-RPC discovery bar and nested contract warnings.
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for system layers, attribution policy, and storage trade-offs.
 
