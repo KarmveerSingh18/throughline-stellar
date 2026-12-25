@@ -8,6 +8,6 @@ Branches: `spike/feasibility` (frozen at `b167006`), `main` (frozen at `46424fa`
 - [x] **M2 — Snapshot & diff services**: Snapshot orchestration service, atomic JSON store (`data/`), exact bigint snapshot diff engine, storage/corruption tests (26/26 passing).
 - [x] **M3 — API & reproducible THRL demo**: Hono HTTP API, Zod validation, persistent testnet THRL seed script (`THRL:GARWCI6C...`), opt-in demo transfer service, API tests (30/30 passing).
 - [x] **M4 — Frontend foundation**: React + Vite + TypeScript institutional dark UI (Dashboard, Asset Overview, Distribution, Reconciliation Banner, Capture Metadata, fixed fonts/mobile nav/asset capture bar). `web` production build passes cleanly.
-- [ ] **M5 — Holder explorer & comparison**: Paginated holder explorer with evidence, unresolved balance explanations, Reconciliation Receipt, Snapshot Comparison diff view.
+- [x] **M5 — Holder explorer & comparison**: Paginated holder explorer with clickable evidence drawer & candidate pills, `UnresolvedPanel` breakdown, enhanced `ReceiptView` with JSON export & rejected-record audit, full `SnapshotCompareView` with holder/LP/unresolved deltas, capture-mode drift warning, tx evidence link, and opt-in controlled demo transfer box. `web` build passing (2.97s).
 - [ ] **M6 — Tracked Blend TestnetV2 coverage (optional)**: Checkpointed event indexer coverage & nested contract supplier panel.
 - [ ] **M7 — Final verification & release**: Full test/typecheck/build/demo verification, documentation, promote `develop` → `main`.

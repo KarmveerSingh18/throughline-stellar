@@ -1,24 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
-  ArrowDownRight,
   ArrowUpDown,
-  ArrowUpRight,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronLeft,
   ChevronRight,
   CircleAlert,
   Clock3,
   Copy,
   Database,
   FileCheck2,
-  Filter,
   Home,
   Layers3,
   LoaderCircle,
-  LockKeyhole,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -26,6 +20,10 @@ import {
   Waves,
   X,
 } from 'lucide-react';
+import { HolderExplorerView } from './components/HolderExplorerView';
+import { ReceiptView } from './components/ReceiptView';
+import { SnapshotCompareView } from './components/SnapshotCompareView';
+import { UnresolvedPanel } from './components/UnresolvedPanel';
 import {
   api,
   type HealthResponse,
@@ -38,8 +36,6 @@ import {
   captureModeLabel,
   categoryLabel,
   formatNumberString,
-  formatUtc,
-  reasonLabel,
   shortAddr,
 } from './lib/format';
 
@@ -54,14 +50,6 @@ const dateShort = (value: string) =>
     hour: '2-digit',
     minute: '2-digit',
   });
-
-function isZeroDelta(deltaStroops: string): boolean {
-  return deltaStroops === '0';
-}
-
-function isNegativeDelta(deltaStroops: string): boolean {
-  return deltaStroops.startsWith('-');
-}
 
 function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -192,18 +180,60 @@ function App() {
     }
   };
 
-  const doCompare = async () => {
-    if (!fromId || !toId) return;
+  const doCompare = useCallback(async (fId?: string, tId?: string) => {
+    const f = fId ?? fromId;
+    const t = tId ?? toId;
+    if (!f || !t) return;
     setBusy(true);
     setError('');
     try {
-      setDiff(await api.compareSnapshots(fromId, toId));
+      setDiff(await api.compareSnapshots(f, t));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Comparison failed.');
     } finally {
       setBusy(false);
     }
+  }, [fromId, toId]);
+
+  const handleDemoTransfer = async (
+    direction: 'charlie_to_alice' | 'alice_to_charlie' | 'alice_to_bob' | 'bob_to_alice',
+    amount: string
+  ) => {
+    const previousId = selected?.id ?? toId;
+    setBusy(true);
+    setError('');
+    setNotice(`Submitting real Stellar Testnet payment (${direction.replace('_to_', ' → ')} ${amount})…`);
+    try {
+      const res = await api.executeDemoTransfer(direction, amount);
+      setNotice(`Confirmed tx ${res.transaction?.txHash.slice(0, 10)}… and captured ledger #${res.snapshot.ledger}.`);
+      await load(res.snapshot.id);
+      setFromId(previousId || res.snapshot.id);
+      setToId(res.snapshot.id);
+      if (previousId) {
+        setDiff(await api.compareSnapshots(previousId, res.snapshot.id));
+      }
+      setActiveView('compare');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Demo transfer failed.');
+      setNotice('');
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const inspectUnresolved = (reason?: string) => {
+    setStatus('unresolved');
+    setCategory('unresolved');
+    setQuery(reason ?? '');
+    setPage(1);
+    setActiveView('holders');
+  };
+
+  useEffect(() => {
+    if (activeView === 'compare' && !diff && fromId && toId) {
+      void doCompare(fromId, toId);
+    }
+  }, [activeView, diff, fromId, toId, doCompare]);
 
   const report = selected?.report;
   const coverage = report?.adapterCoverage ?? [];
@@ -739,297 +769,60 @@ function App() {
                       </button>
                     </section>
                   </div>
+
+                  <div style={{ marginTop: 13 }}>
+                    <UnresolvedPanel snapshot={selected} onInspectUnresolved={inspectUnresolved} />
+                  </div>
                 </>
               )}
 
               {activeView === 'holders' && (
-                <section className="panel">
-                  <PanelHeader
-                    title="Ownership records"
-                    subtitle="Server-paginated search across attributed holders and unresolved balances"
-                  />
-                  <div className="table-toolbar">
-                    <div className="search-box">
-                      <Search size={15} />
-                      <input
-                        value={query}
-                        onChange={(e) => {
-                          setQuery(e.target.value);
-                          setPage(1);
-                        }}
-                        placeholder="Search address, source ID, or unresolved reason…"
-                        onKeyDown={(e) => e.key === 'Enter' && void loadHolders()}
-                      />
-                    </div>
-                    <label className="filter-select">
-                      <Filter size={13} />
-                      <select
-                        value={status}
-                        onChange={(e) => {
-                          setStatus(e.target.value);
-                          setPage(1);
-                        }}
-                      >
-                        <option value="all">All statuses</option>
-                        <option value="attributed">Attributed</option>
-                        <option value="unresolved">Unresolved</option>
-                      </select>
-                      <ChevronDown size={13} />
-                    </label>
-                    <label className="filter-select">
-                      <select
-                        value={category}
-                        onChange={(e) => {
-                          setCategory(e.target.value);
-                          setPage(1);
-                        }}
-                      >
-                        <option value="all">All categories</option>
-                        <option value="direct_wallet">Direct wallet</option>
-                        <option value="claimable_balance">Claimable balance</option>
-                        <option value="liquidity_pool_share">Liquidity pool</option>
-                        <option value="lending_protocol_supply">Blend V2</option>
-                        <option value="contract_balance">Contract</option>
-                        <option value="unresolved">Unresolved</option>
-                      </select>
-                      <ChevronDown size={13} />
-                    </label>
-                    <button className="button secondary compact" onClick={() => void loadHolders()}>
-                      Apply
-                    </button>
-                  </div>
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>OWNER / REASON</th>
-                          <th>TYPE</th>
-                          <th>STATUS</th>
-                          <th className="align-right">BALANCE</th>
-                          <th className="align-right">% SUPPLY</th>
-                          <th>SOURCE</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {holders?.items.map((row) => (
-                          <tr key={row.id}>
-                            <td>
-                              <strong className="mono">
-                                {row.status === 'attributed'
-                                  ? shortAddr(row.ownerOrReason, 9, 7)
-                                  : reasonLabel(row.ownerOrReason)}
-                              </strong>
-                              <small>{row.status === 'unresolved' ? row.detail : row.ownerOrReason}</small>
-                            </td>
-                            <td>{categoryLabel(row.category)}</td>
-                            <td>
-                              <span className={`status-tag ${row.status}`}>{row.status}</span>
-                            </td>
-                            <td className="align-right mono">{fmt(row.amountFormatted)}</td>
-                            <td className="align-right mono">{pctExact(row.percentOfSupply)}</td>
-                            <td>
-                              <span className="mono source-id">{shortAddr(row.sourceId, 8, 6)}</span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {holdersBusy && <div className="table-empty">Loading ownership records…</div>}
-                    {!holdersBusy && holders?.items.length === 0 && (
-                      <div className="table-empty">No records match these filters.</div>
-                    )}
-                  </div>
-                  <div className="table-footer">
-                    <span>
-                      {holders
-                        ? `${holders.total.toLocaleString()} records · Page ${holders.page} of ${holders.totalPages}`
-                        : 'Loading…'}
-                    </span>
-                    <div className="pager">
-                      <button
-                        className="icon-button"
-                        disabled={!holders || holders.page <= 1}
-                        onClick={() => setPage((p) => p - 1)}
-                      >
-                        <ChevronLeft size={15} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        disabled={!holders || holders.page >= holders.totalPages}
-                        onClick={() => setPage((p) => p + 1)}
-                      >
-                        <ChevronRight size={15} />
-                      </button>
-                    </div>
-                  </div>
-                </section>
+                <HolderExplorerView
+                  snapshot={selected}
+                  holders={holders}
+                  loading={holdersBusy}
+                  query={query}
+                  status={status}
+                  category={category}
+                  onQueryChange={(v) => {
+                    setQuery(v);
+                    setPage(1);
+                  }}
+                  onStatusChange={(v) => {
+                    setStatus(v);
+                    setPage(1);
+                  }}
+                  onCategoryChange={(v) => {
+                    setCategory(v);
+                    setPage(1);
+                  }}
+                  onPageChange={setPage}
+                  onApply={() => void loadHolders()}
+                />
               )}
 
               {activeView === 'compare' && (
-                <section className="panel">
-                  <PanelHeader
-                    title="Compare ownership snapshots"
-                    subtitle="Exact integer deltas between two captures of the same asset"
-                  />
-                  <div className="compare-controls">
-                    <label>
-                      FROM SNAPSHOT
-                      <select value={fromId} onChange={(e) => setFromId(e.target.value)}>
-                        {assetSnapshots.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            Ledger #{s.ledger.toLocaleString()} · {dateShort(s.capturedAt)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <div className="compare-arrow">
-                      <ArrowUpDown size={18} />
-                    </div>
-                    <label>
-                      TO SNAPSHOT
-                      <select value={toId} onChange={(e) => setToId(e.target.value)}>
-                        {assetSnapshots.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            Ledger #{s.ledger.toLocaleString()} · {dateShort(s.capturedAt)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
-                      className="button primary"
-                      onClick={() => void doCompare()}
-                      disabled={busy || !fromId || !toId}
-                    >
-                      Compare snapshots
-                    </button>
-                  </div>
-                  {diff && (
-                    <>
-                      <div className="diff-summary">
-                        <DiffMetric label="TOTAL SUPPLY" item={diff.totalSupply} />
-                        <DiffMetric label="ATTRIBUTED" item={diff.attributedTotal} />
-                        <DiffMetric label="UNRESOLVED" item={diff.unresolvedTotal} />
-                      </div>
-                      <h3 className="subsection-title">Category movement</h3>
-                      <div className="diff-list">
-                        {Object.entries(diff.categories).map(([key, item]) => (
-                          <div className="diff-row" key={key}>
-                            <span>{categoryLabel(key)}</span>
-                            <strong
-                              className={
-                                isZeroDelta(item.deltaStroops)
-                                  ? ''
-                                  : isNegativeDelta(item.deltaStroops)
-                                    ? 'neg'
-                                    : 'pos'
-                              }
-                            >
-                              {fmt(item.deltaFormatted)}
-                            </strong>
-                            <small>
-                              {fmt(item.beforeFormatted)} → {fmt(item.afterFormatted)}
-                            </small>
-                          </div>
-                        ))}
-                      </div>
-                      <p className={`causal-note ${diff.transactionEvidence ? 'verified' : ''}`}>
-                        {diff.causalNote}
-                      </p>
-                    </>
+                <SnapshotCompareView
+                  snapshots={assetSnapshots}
+                  network={selected.network}
+                  assetCode={selected.assetCode}
+                  fromId={fromId}
+                  toId={toId}
+                  diff={diff}
+                  busy={busy}
+                  demoInfo={health?.demo}
+                  isViewingDemoAsset={Boolean(
+                    health?.demo.assetCanonical && selected.assetCanonical === health.demo.assetCanonical
                   )}
-                </section>
+                  onFromChange={setFromId}
+                  onToChange={setToId}
+                  onCompare={() => void doCompare()}
+                  onDemoTransfer={handleDemoTransfer}
+                />
               )}
 
               {activeView === 'receipt' && (
-                <section className="panel">
-                  <div className="receipt-heading">
-                    <div className="receipt-stamp">
-                      <FileCheck2 size={22} />
-                    </div>
-                    <div>
-                      <div className="eyebrow">VERIFIABLE CAPTURE RECORD</div>
-                      <h2>Reconciliation receipt</h2>
-                      <p>Snapshot {selected.id}</p>
-                    </div>
-                    <span className={`receipt-result ${isReconciled ? 'pass' : 'fail'}`}>
-                      {isReconciled ? 'RECONCILED' : 'REVIEW REQUIRED'}
-                    </span>
-                  </div>
-                  <div className="receipt-grid">
-                    <Detail label="Asset" value={selected.assetCanonical} mono />
-                    <Detail label="Network" value={selected.network} />
-                    <Detail label="Ledger" value={`#${selected.ledger.toLocaleString()}`} mono />
-                    <Detail label="Capture time" value={formatUtc(selected.capturedAt)} />
-                    <Detail label="Capture mode" value={captureModeLabel(selected.captureMode)} />
-                    <Detail label="Policy version" value={report?.captureMetadata?.policyVersion ?? '—'} />
-                  </div>
-                  <h3 className="subsection-title">Supply reconciliation</h3>
-                  <div className="receipt-equation">
-                    <div>
-                      <span>Total supply</span>
-                      <strong>
-                        {fmt(selected.totalSupplyFormatted)} ({selected.totalSupplyStroops} stroops)
-                      </strong>
-                    </div>
-                    <div>
-                      <span>Attributed</span>
-                      <strong>
-                        {fmt(selected.attributedTotalFormatted)} ({report?.attributedTotalStroops} stroops)
-                      </strong>
-                    </div>
-                    <div>
-                      <span>Unresolved</span>
-                      <strong>
-                        {fmt(selected.unresolvedTotalFormatted)} ({report?.unresolvedTotalStroops} stroops)
-                      </strong>
-                    </div>
-                    <div className="equation-final">
-                      <span>Discrepancy</span>
-                      <strong>{fmt(selected.discrepancyStroops)} stroops</strong>
-                    </div>
-                  </div>
-                  <h3 className="subsection-title">Warnings and limitations</h3>
-                  {(report?.warnings ?? []).length ? (
-                    <ul className="warning-list">
-                      {report?.warnings.map((w, i) => (
-                        <li key={i}>{w}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <div className="no-warnings">
-                      <CheckCircle2 size={16} /> No adapter warnings were recorded.
-                    </div>
-                  )}
-                  <h3 className="subsection-title">Adapter coverage</h3>
-                  <div className="coverage-list">
-                    {coverage.map((c) => (
-                      <div className="coverage-row" key={c.adapterName}>
-                        <div className={`coverage-icon ${c.status}`}>
-                          <Check size={14} />
-                        </div>
-                        <div className="coverage-main">
-                          <strong>{c.adapterName}</strong>
-                          <span>
-                            {c.attributedCount} attributed · {c.unresolvedCount} unresolved ·{' '}
-                            {c.truncated ? 'truncated' : 'not truncated'}
-                          </span>
-                          {c.warnings.map((w, i) => (
-                            <small key={i}>{w}</small>
-                          ))}
-                        </div>
-                        <span className={`coverage-status ${c.status}`}>{c.status}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="receipt-foot">
-                    <LockKeyhole size={14} />
-                    <span>
-                      Economic ownership attribution under policy{' '}
-                      <span className="mono">{report?.captureMetadata?.policyVersion ?? 'v1'}</span> — not a legal
-                      ownership determination. A zero discrepancy alone does not prove historical snapshot consistency.
-                    </span>
-                  </div>
-                </section>
+                <ReceiptView snapshot={selected} onInspectUnresolved={inspectUnresolved} />
               )}
             </>
           )}
@@ -1109,27 +902,6 @@ function Detail({
     <div className="detail-row">
       <span>{label}</span>
       <strong className={mono ? 'mono' : ''}>{value}</strong>
-    </div>
-  );
-}
-
-function DiffMetric({
-  label,
-  item,
-}: {
-  label: string;
-  item: { beforeFormatted: string; afterFormatted: string; deltaFormatted: string; deltaStroops: string };
-}) {
-  const zero = isZeroDelta(item.deltaStroops);
-  const neg = isNegativeDelta(item.deltaStroops);
-  return (
-    <div className="diff-metric">
-      <span>{label}</span>
-      <strong>{fmt(item.afterFormatted)}</strong>
-      <small className={zero ? '' : neg ? 'negative' : 'positive'}>
-        {!zero && (neg ? <ArrowDownRight size={13} /> : <ArrowUpRight size={13} />)}{' '}
-        {zero ? 'No change' : `${fmt(item.deltaFormatted)} vs previous`}
-      </small>
     </div>
   );
 }

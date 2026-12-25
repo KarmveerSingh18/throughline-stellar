@@ -88,3 +88,27 @@ export function formatNumberString(decimal: string): string {
   const withCommas = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   return `${neg ? '-' : ''}${withCommas}${frac !== undefined ? `.${frac}` : ''}`;
 }
+
+export function formatAssetFromStroops(stroops: bigint, decimals = 7): string {
+  const neg = stroops < 0n;
+  const abs = neg ? -stroops : stroops;
+  const factor = 10n ** BigInt(decimals);
+  const whole = abs / factor;
+  const frac = (abs % factor).toString().padStart(decimals, '0');
+  return `${neg ? '-' : ''}${whole}.${frac}`;
+}
+
+export function stellarExpertUrl(
+  network: string,
+  kind: 'account' | 'tx' | 'contract' | 'pool',
+  id: string
+): string | null {
+  if (!id || id === 'trustline') return null;
+  const net = network === 'mainnet' ? 'public' : 'testnet';
+  if (kind === 'tx') return `https://stellar.expert/explorer/${net}/tx/${id}`;
+  if (kind === 'pool') return `https://stellar.expert/explorer/${net}/liquidity-pool/${id}`;
+  if (kind === 'contract') return `https://stellar.expert/explorer/${net}/contract/${id}`;
+  if (id.startsWith('G')) return `https://stellar.expert/explorer/${net}/account/${id}`;
+  if (id.startsWith('C')) return `https://stellar.expert/explorer/${net}/contract/${id}`;
+  return null;
+}
