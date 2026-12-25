@@ -1,0 +1,31 @@
+{
+  "name": "throughline-stellar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Throughline — Verifiable look-through ownership intelligence for Stellar assets",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit && npm --prefix web run build",
+    "api:dev": "tsx src/server/index.ts",
+    "web:dev": "npm --prefix web run dev",
+    "web:build": "npm --prefix web run build",
+    "demo:seed": "tsx scripts/demo-seed.ts",
+    "spike:testnet": "tsx scripts/verify-testnet.ts",
+    "spike:blend": "tsx scripts/verify-blend-and-sac.ts"
+  },
+  "dependencies": {
+    "@blend-capital/blend-sdk": "4.0.0",
+    "@hono/node-server": "^2.1.13",
+    "@stellar/stellar-sdk": "17.4.0",
+    "hono": "^5.0.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "4.23.16",
+    "typescript": "^5.8.0",
+    "vitest": "5.1.2"
+  }
+}
