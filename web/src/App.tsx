@@ -20,6 +20,7 @@ import {
   Waves,
   X,
 } from 'lucide-react';
+import { BlendCoverageView } from './components/BlendCoverageView';
 import { HolderExplorerView } from './components/HolderExplorerView';
 import { ReceiptView } from './components/ReceiptView';
 import { SnapshotCompareView } from './components/SnapshotCompareView';
@@ -39,7 +40,7 @@ import {
   shortAddr,
 } from './lib/format';
 
-type ViewKey = 'dashboard' | 'overview' | 'holders' | 'compare' | 'receipt';
+type ViewKey = 'dashboard' | 'overview' | 'holders' | 'compare' | 'receipt' | 'blend';
 
 const fmt = (value?: string) => (value !== undefined ? formatNumberString(value) : '—');
 const pctExact = (value?: string) => (value !== undefined ? `${value}%` : '—');
@@ -263,6 +264,7 @@ function App() {
     holders: 'Holder explorer',
     compare: 'Snapshot comparison',
     receipt: 'Reconciliation receipt',
+    blend: 'Blend coverage',
   };
 
   return (
@@ -307,6 +309,12 @@ function App() {
           onClick={() => setActiveView('receipt')}
         >
           <FileCheck2 size={16} /> Reconciliation receipt
+        </button>
+        <button
+          className={`nav-item ${activeView === 'blend' ? 'active' : ''}`}
+          onClick={() => setActiveView('blend')}
+        >
+          <Database size={16} /> Blend coverage
         </button>
 
         <div className="sidebar-bottom">
@@ -502,7 +510,9 @@ function App() {
             </>
           )}
 
-          {!selected && !busy && activeView !== 'dashboard' && (
+          {activeView === 'blend' && <BlendCoverageView />}
+
+          {!selected && !busy && activeView !== 'dashboard' && activeView !== 'blend' && (
             <div className="empty-state">
               <Database size={30} />
               <h2>No snapshots yet</h2>
@@ -516,7 +526,7 @@ function App() {
             </div>
           )}
 
-          {selected && activeView !== 'dashboard' && (
+          {selected && activeView !== 'dashboard' && activeView !== 'blend' && (
             <>
               <section className="asset-strip">
                 <div className="asset-identity">

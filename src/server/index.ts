@@ -1,5 +1,6 @@
 import { serve } from '@hono/node-server';
 import { join } from 'node:path';
+import { createTrackedBlendProvider } from '../services/blendCoverageService.js';
 import { DemoTransferService } from '../services/demoTransferService.js';
 import { JsonFileSnapshotStore } from '../services/snapshotStore.js';
 import { createApp } from './app.js';
@@ -28,6 +29,7 @@ async function main() {
     sorobanRpcUrl: SOROBAN_RPC_URL,
     network: NETWORK,
     demoService,
+    getTrackedBlend: createTrackedBlendProvider(SOROBAN_RPC_URL),
   });
 
   const demoInfo = demoService.getPublicInfo();
